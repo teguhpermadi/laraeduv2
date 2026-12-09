@@ -33,7 +33,7 @@ class StudentImport extends StringValueBinder implements ToCollection, WithCusto
                     'name' => $row['nama_lengkap'],
                     'gender' => Str::lower($row['jenis_kelamin']),
                     'city_born' => $row['tempat_lahir'],
-                    'birthday' => \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject($row['tanggal_lahir'])->format('Y-m-d'),
+                    'birthday' => $this->formatImportDate($row['tanggal_lahir']),
                     'nick_name' => $row['nama_panggilan'],
                 ]);
 
@@ -81,5 +81,21 @@ class StudentImport extends StringValueBinder implements ToCollection, WithCusto
             }
 
         }
+    }
+
+    private function formatImportDate($value): string
+    {
+        if (is_numeric($value)) {
+            return \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject($value)->format('Y-m-d');
+        }
+
+        $date = \DateTimeImmutable::createFromFormat('!d/m/Y', trim((string) $value));
+        $errors = \DateTimeImmutable::getLastErrors();
+
+        if ($date === false || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))) {
+            throw new \InvalidArgumentException('Tanggal lahir harus berupa serial Excel atau berformat dd/mm/yyyy.');
+        }
+
+        return $date->format('Y-m-d');
     }
 }
