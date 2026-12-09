@@ -6,14 +6,17 @@ use App\Models\DataStudent;
 use App\Models\Student;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Concerns\Importable;
 use Maatwebsite\Excel\Concerns\SkipsErrors;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
+use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
+use Maatwebsite\Excel\Events\ImportFailed;
 use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 
-class StudentImport extends StringValueBinder implements ToCollection, WithCustomValueBinder, WithHeadingRow
+class StudentImport extends StringValueBinder implements ToCollection, WithCustomValueBinder, WithEvents, WithHeadingRow
 {
     use Importable, SkipsErrors;
 
@@ -22,7 +25,7 @@ class StudentImport extends StringValueBinder implements ToCollection, WithCusto
     */
     public function collection(Collection $rows)
     {
-        foreach ($rows as $row) {
+        foreach ($rows as $rowNumber => $row) {
             try {
                 $student = Student::updateOrCreate([
                     'nisn' => $row['nisn'],
@@ -31,7 +34,7 @@ class StudentImport extends StringValueBinder implements ToCollection, WithCusto
                     'nisn' => $row['nisn'],
                     'nis' => $row['nis'],
                     'name' => $row['nama_lengkap'],
-                    'gender' => Str::lower($row['jenis_kelamin']),
+                    'gender' => $this->normalizeGender($row['jenis_kelamin']),
                     'city_born' => $row['tempat_lahir'],
                     'birthday' => $this->formatImportDate($row['tanggal_lahir']),
                     'nick_name' => $row['nama_panggilan'],
@@ -48,7 +51,7 @@ class StudentImport extends StringValueBinder implements ToCollection, WithCusto
                     'student_village' => $row['kelurahan_siswa'],
                     'religion' => $row['agama'],
                     'previous_school' => $row['asal_sekolah'],
-                    'date_received' => \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject($row['tanggal_diterima'])->format('Y-m-d'),
+                    'date_received' => $this->formatImportDate($row['tanggal_diterima']),
                     'grade_received' => $row['diterima_kelas'],
                     'father_name' => $row['nama_ayah'],
                     'father_education' => $row['pendidikan_ayah'],
@@ -72,8 +75,12 @@ class StudentImport extends StringValueBinder implements ToCollection, WithCusto
                     'parent_district' => $row['kecamatan_orangtua'],
                     'parent_village' => $row['kelurahan_orangtua'],
                 ]);
-            } catch (\Exception  $e) {
-                // throw $th;
+            } catch (\Throwable $e) {
+                Log::error('Student import row failed.', [
+                    'row_index' => $rowNumber,
+                    'exception' => $e,
+                ]);
+
                 session()->push('import_errors', [
                     'row' => $row,
                     'error' => $e->getMessage(),
@@ -93,9 +100,31 @@ class StudentImport extends StringValueBinder implements ToCollection, WithCusto
         $errors = \DateTimeImmutable::getLastErrors();
 
         if ($date === false || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))) {
-            throw new \InvalidArgumentException('Tanggal lahir harus berupa serial Excel atau berformat dd/mm/yyyy.');
+            throw new \InvalidArgumentException('Tanggal harus berupa serial Excel atau berformat dd/mm/yyyy.');
         }
 
         return $date->format('Y-m-d');
+    }
+
+    private function normalizeGender($value): string
+    {
+        return match (Str::lower(trim((string) $value))) {
+            'male', 'laki-laki' => 'laki-laki',
+            'female', 'perempuan' => 'perempuan',
+            default => throw new \InvalidArgumentException(
+                'Jenis kelamin harus male/female atau laki-laki/perempuan.'
+            ),
+        };
+    }
+
+    public function registerEvents(): array
+    {
+        return [
+            ImportFailed::class => static function (ImportFailed $event): void {
+                Log::error('Student import failed.', [
+                    'exception' => $event->getException(),
+                ]);
+            },
+        ];
     }
 }
