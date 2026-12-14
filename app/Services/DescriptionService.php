@@ -9,7 +9,16 @@ class DescriptionService
 {
     public function getDescription($data, ?ReportDescription $template = null): array
     {
-        $filter = collect($data)->reject(function ($item) {
+        $data = collect($data);
+
+        if ($data->isEmpty()) {
+            return [
+                'description' => null,
+                'description_skill' => null,
+            ];
+        }
+
+        $filter = $data->reject(function ($item) {
             $code = strtolower($item['competency']['code']);
 
             return $code === CategoryLegerEnum::HALF_SEMESTER->value || $code === CategoryLegerEnum::FULL_SEMESTER->value;
