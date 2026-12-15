@@ -176,11 +176,24 @@ class TeacherSubject extends Model
         );
         $midCompetencies = $studentCompetencies->filter(fn ($sc) => $sc->competency && $sc->competency->half_semester);
         $finalCompetencies = $studentCompetencies->filter(fn ($sc) => $sc->competency && $sc->competency->code === CategoryLegerEnum::FULL_SEMESTER->value);
+        $hasMidScore = $midCompetencies->contains(fn ($sc) => (float) $sc->score > 0);
 
         $weight = $this->getActiveWeight();
 
-        $fallbackAvg = $studentCompetencies->avg('score');
-        $fallbackAvgSkill = $studentCompetencies->avg('score_skill');
+        $fallbackCompetencies = $dailyCompetencies;
+
+        if ($category === CategoryLegerEnum::HALF_SEMESTER->value) {
+            $fallbackCompetencies = $fallbackCompetencies->concat($midCompetencies);
+        } else {
+            if ($hasMidScore) {
+                $fallbackCompetencies = $fallbackCompetencies->concat($midCompetencies);
+            }
+
+            $fallbackCompetencies = $fallbackCompetencies->concat($finalCompetencies);
+        }
+
+        $fallbackAvg = $fallbackCompetencies->avg('score') ?? 0;
+        $fallbackAvgSkill = $fallbackCompetencies->avg('score_skill') ?? 0;
 
         if (! $weight || ($weight->daily_weight === 0 && $weight->mid_weight === 0 && $weight->final_weight === 0)) {
             return [
@@ -221,6 +234,11 @@ class TeacherSubject extends Model
             if ($dailyWeight > 0 && $dailyCompetencies->isNotEmpty()) {
                 $totalWeight += $dailyWeight;
                 $weightedSum += $dailyAvg * $dailyWeight;
+            }
+
+            if ($midWeight > 0 && $hasMidScore) {
+                $totalWeight += $midWeight;
+                $weightedSum += $midAvg * $midWeight;
             }
 
             if ($finalWeight > 0 && $finalCompetencies->isNotEmpty()) {
