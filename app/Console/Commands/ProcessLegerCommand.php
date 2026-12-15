@@ -86,7 +86,9 @@ class ProcessLegerCommand extends Command
             $studentsFullSemester = $this->processStudentData($teacherSubject, $competenciesFullSemester, $subjectOrder, $teacher_id, $subject_id);
 
             // Proses data untuk half semester
-            $studentsHalfSemester = $this->processStudentData($teacherSubject, $competenciesHalfSemester, $subjectOrder, $teacher_id, $subject_id);
+            $studentsHalfSemester = $competenciesHalfSemester->isNotEmpty()
+                ? $this->processStudentData($teacherSubject, $competenciesHalfSemester, $subjectOrder, $teacher_id, $subject_id)
+                : collect();
 
             // Simpan data full semester
             $this->info('Menyimpan data leger untuk semester penuh...');
@@ -128,43 +130,45 @@ class ProcessLegerCommand extends Command
                 'updated_at' => $timeSignature,
             ]);
 
-            // Simpan data half semester
-            $this->info('Menyimpan data leger untuk tengah semester...');
-            foreach ($studentsHalfSemester as $student) {
-                $legerHalfSemester = ModelsLeger::updateOrCreate([
-                    'academic_year_id' => $academicYearId,
-                    'student_id' => $student['student_id'],
-                    'teacher_subject_id' => $teacherSubjectId,
-                    'teacher_id' => $student['teacher_id'],
-                    'subject_id' => $student['subject_id'],
-                    'category' => CategoryLegerEnum::HALF_SEMESTER->value,
-                ], [
-                    'passing_grade' => $student['passing_grade'],
-                    'score' => $student['avg_score'],
-                    'score_skill' => $student['avg_skill'],
-                    'sum' => $student['sum_score'],
-                    'sum_skill' => $student['sum_skill'],
-                    'rank' => $student['ranking'],
-                    'description' => $student['description'],
-                    'description_skill' => $student['description_skill'],
-                    'metadata' => $student['competencies'],
-                    'subject_order' => $student['subject_order'],
-                ]);
+            if ($competenciesHalfSemester->isNotEmpty()) {
+                // Simpan data half semester
+                $this->info('Menyimpan data leger untuk tengah semester...');
+                foreach ($studentsHalfSemester as $student) {
+                    $legerHalfSemester = ModelsLeger::updateOrCreate([
+                        'academic_year_id' => $academicYearId,
+                        'student_id' => $student['student_id'],
+                        'teacher_subject_id' => $teacherSubjectId,
+                        'teacher_id' => $student['teacher_id'],
+                        'subject_id' => $student['subject_id'],
+                        'category' => CategoryLegerEnum::HALF_SEMESTER->value,
+                    ], [
+                        'passing_grade' => $student['passing_grade'],
+                        'score' => $student['avg_score'],
+                        'score_skill' => $student['avg_skill'],
+                        'sum' => $student['sum_score'],
+                        'sum_skill' => $student['sum_skill'],
+                        'rank' => $student['ranking'],
+                        'description' => $student['description'],
+                        'description_skill' => $student['description_skill'],
+                        'metadata' => $student['competencies'],
+                        'subject_order' => $student['subject_order'],
+                    ]);
 
-                // Insert data ke table leger_note
-                LegerNote::updateOrCreate([
-                    'leger_id' => $legerHalfSemester->id,
-                ], [
-                    'note' => '-',
+                    // Insert data ke table leger_note
+                    LegerNote::updateOrCreate([
+                        'leger_id' => $legerHalfSemester->id,
+                    ], [
+                        'note' => '-',
+                    ]);
+                }
+
+                // Insert data ke table leger_recap untuk half semester
+                LegerRecap::updateOrCreate([
+                    'academic_year_id' => $academicYearId,
+                    'teacher_subject_id' => $teacherSubjectId,
+                    'category' => CategoryLegerEnum::HALF_SEMESTER->value,
                 ]);
             }
-
-            // Insert data ke table leger_recap untuk half semester
-            LegerRecap::updateOrCreate([
-                'academic_year_id' => $academicYearId,
-                'teacher_subject_id' => $teacherSubjectId,
-                'category' => CategoryLegerEnum::HALF_SEMESTER->value,
-            ]);
 
             $this->info('Proses leger berhasil diselesaikan!');
 

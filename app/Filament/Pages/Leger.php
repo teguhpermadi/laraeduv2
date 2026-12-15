@@ -115,12 +115,14 @@ class Leger extends Page implements HasForms, HasTable
             CategoryLegerEnum::FULL_SEMESTER->value
         );
 
-        $this->studentsHalfSemester = $calculator->buildStudentsData(
-            $teacherSubject->studentGrade,
-            $this->competenciesHalfSemester,
-            $teacherSubject,
-            CategoryLegerEnum::HALF_SEMESTER->value
-        );
+        $this->studentsHalfSemester = $this->competenciesHalfSemester->isNotEmpty()
+            ? $calculator->buildStudentsData(
+                $teacherSubject->studentGrade,
+                $this->competenciesHalfSemester,
+                $teacherSubject,
+                CategoryLegerEnum::HALF_SEMESTER->value
+            )
+            : [];
 
         $legerRecap = LegerRecap::where('academic_year_id', $teacherSubject->academic->id)
             ->where('teacher_subject_id', $teacherSubject->id)
@@ -151,6 +153,7 @@ class Leger extends Page implements HasForms, HasTable
             ->schema([
                 // section half semester
                 Section::make('Preview Tengah Semester')
+                    ->visible(fn () => $this->competenciesHalfSemester->isNotEmpty())
                     ->schema([
                         ViewField::make('preview_half_semester')
                             ->view('filament.pages.leger-preview')

@@ -13,7 +13,11 @@ class LegerSubmitService
     public function submit(array $data): void
     {
         $this->saveCategory($data['leger_full_semester'], $data, CategoryLegerEnum::FULL_SEMESTER->value);
-        $this->saveCategory($data['leger_half_semester'], $data, CategoryLegerEnum::HALF_SEMESTER->value);
+
+        $halfSemesterStudents = $data['leger_half_semester'] ?? [];
+        if (! empty($halfSemesterStudents)) {
+            $this->saveCategory($halfSemesterStudents, $data, CategoryLegerEnum::HALF_SEMESTER->value);
+        }
     }
 
     private function saveCategory(array $students, array $data, string $category): void
@@ -84,12 +88,14 @@ class LegerSubmitService
             CategoryLegerEnum::FULL_SEMESTER->value
         );
 
-        $studentsHalf = $calculator->buildStudentsData(
-            $teacherSubject->studentGrade,
-            $competenciesHalf,
-            $teacherSubject,
-            CategoryLegerEnum::HALF_SEMESTER->value
-        );
+        $studentsHalf = $competenciesHalf->isNotEmpty()
+            ? $calculator->buildStudentsData(
+                $teacherSubject->studentGrade,
+                $competenciesHalf,
+                $teacherSubject,
+                CategoryLegerEnum::HALF_SEMESTER->value
+            )
+            : collect();
 
         if ($calculator->hasNoScores($studentsFull)) {
             throw new \RuntimeException('Tidak ada nilai yang bisa disinkronisasi');
